@@ -1,0 +1,1180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BinDrops Decision Maker</title>
+<meta name="description" content="Drop the puck and let the BinDrops board make the decision.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+/* ── Design tokens ── */
+:root{
+  --bg-0:#080a1a;
+  --bg-1:#0f1030;
+  --bg-2:#171742;
+  --surface:rgba(255,255,255,.06);
+  --surface-2:rgba(255,255,255,.09);
+  --border:rgba(255,255,255,.08);
+  --border-strong:rgba(255,255,255,.14);
+  --text:#eef0ff;
+  --muted:#9aa0c3;
+  --dim:#6b7096;
+  --accent:#ffd60a;
+  --accent-2:#ff8c00;
+  --accent-soft:rgba(255,214,10,.14);
+  --good:#2dd4bf;
+  --radius-lg:18px;
+  --radius-md:12px;
+  --radius-sm:9px;
+  --shadow-soft:0 10px 40px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.04) inset;
+  --shadow-gold:0 8px 28px rgba(255,214,10,.22);
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scrollbar-gutter:stable;scroll-behavior:smooth}
+#autoDropBtn.is-running{background:rgba(255,214,10,.18);border-color:rgba(255,214,10,.35);color:#ffd60a;box-shadow:0 0 14px rgba(255,214,10,.22)}
+body{
+  font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+  background:
+    radial-gradient(1200px 600px at 15% -10%, rgba(91,33,182,.32), transparent 60%),
+    radial-gradient(900px 600px at 95% 0%, rgba(255,120,40,.18), transparent 60%),
+    radial-gradient(900px 700px at 50% 115%, rgba(45,212,191,.10), transparent 60%),
+    linear-gradient(180deg, var(--bg-1), var(--bg-0));
+  color:var(--text);
+  min-height:100vh;
+  display:flex;justify-content:center;
+  padding:28px 20px 40px;
+  -webkit-font-smoothing:antialiased;
+}
+button,input,textarea,select{font:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.app{width:100%;max-width:1440px;display:flex;flex-direction:column;gap:22px}
+
+/* ── Header ── */
+.topbar{
+  display:flex;align-items:center;justify-content:space-between;gap:16px;
+  padding:14px 18px;
+  background:rgba(255,255,255,.04);
+  border:1px solid var(--border);
+  border-radius:16px;
+  backdrop-filter:blur(14px);
+}
+.brand{display:flex;align-items:center;gap:14px}
+.brand-mark{
+  width:44px;height:44px;border-radius:12px;
+  background:linear-gradient(135deg, var(--accent) 0%, var(--accent-2) 100%);
+  display:grid;place-items:center;
+  box-shadow:var(--shadow-gold);
+  flex-shrink:0;
+}
+.brand-mark svg{width:24px;height:24px;stroke:#1a1033}
+.brand h1{font-size:1.35rem;font-weight:800;letter-spacing:.04em;line-height:1}
+.brand h1 span{font-weight:400;color:var(--muted);letter-spacing:.14em;font-size:.72rem;display:block;margin-top:2px;text-transform:uppercase}
+.topbar__right{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.pill{
+  font-size:.72rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase;
+  padding:6px 10px;border-radius:999px;
+  background:var(--accent-soft);border:1px solid rgba(255,214,10,.22);color:var(--accent);
+}
+.hint{font-size:.8rem;color:var(--muted)}
+.hint kbd{
+  font-family:JetBrains Mono,monospace;font-size:.72rem;font-weight:500;
+  background:rgba(255,255,255,.08);border:1px solid var(--border);border-bottom-width:2px;
+  padding:2px 6px;border-radius:6px;color:#cbd0ea;margin:0 1px;
+}
+
+/* ── Layout ── */
+.main-layout{
+  display:grid;grid-template-columns:minmax(0,1.72fr) 380px;gap:22px;align-items:start;
+}
+@media(max-width:1060px){.main-layout{grid-template-columns:1fr}}
+.board-card{
+  background:linear-gradient(180deg, rgba(255,255,255,.07), rgba(255,255,255,.03));
+  border:1px solid var(--border);
+  border-radius:var(--radius-lg);
+  padding:16px;
+  box-shadow:var(--shadow-soft);
+  backdrop-filter:blur(10px);
+}
+.board-head{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:6px 4px 14px;flex-wrap:wrap;
+}
+.board-title{font-size:.82rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#c7cbe6;display:flex;align-items:center;gap:8px}
+.board-title::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 12px var(--accent)}
+.board-actions{display:flex;gap:8px;flex-wrap:wrap}
+
+/* canvas wrapper — the visible board frame */
+.canvas-wrap{
+  position:relative;
+  background:#07081a;
+  border-radius:16px;
+  padding:10px;
+  border:1px solid rgba(255,255,255,.09);
+  box-shadow:0 12px 40px rgba(0,0,0,.5), 0 0 0 1px rgba(255,255,255,.02) inset;
+}
+canvas{display:block;width:100%;height:auto;border-radius:12px;background:#0b0c2a;cursor:crosshair}
+.ghost-hint{
+  position:absolute;left:0;right:0;top:10px;height:28px;pointer-events:none;
+  display:flex;justify-content:center;opacity:0;transition:opacity .15s;
+}
+.ghost-hint.visible{opacity:1}
+.ghost-hint span{
+  font-size:.70rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase;
+  background:rgba(10,10,30,.85);border:1px solid rgba(255,214,10,.28);color:var(--accent);
+  padding:5px 10px;border-radius:999px;backdrop-filter:blur(6px);
+}
+.statusbar{
+  margin-top:12px;
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:12px 14px;
+  background:rgba(0,0,0,.28);border:1px solid var(--border);border-radius:12px;
+  min-height:52px;
+}
+.status-main{font-size:.95rem;font-weight:600;color:#fff;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.status-sub{font-size:.78rem;color:var(--muted)}
+.progress-dots{display:flex;gap:6px;align-items:center}
+.progress-dots i{width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.15);display:block;transition:all .25s}
+.progress-dots i.done{background:var(--accent);box-shadow:0 0 10px rgba(255,214,10,.55)}
+.progress-dots i.active{background:#fff;box-shadow:0 0 10px rgba(255,255,255,.6);transform:scale(1.2)}
+
+/* ── Side panels ── */
+.side-panel{display:flex;flex-direction:column;gap:16px;min-width:0}
+.panel{
+  background:rgba(255,255,255,.05);
+  border:1px solid var(--border);
+  border-radius:16px;
+  overflow:hidden;
+  backdrop-filter:blur(10px);
+  box-shadow:0 8px 30px rgba(0,0,0,.25);
+}
+.panel__head{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:14px 16px 12px;
+  border-bottom:1px solid var(--border);
+  background:rgba(255,255,255,.02);
+}
+.panel__head h3{font-size:.82rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#d6d9f0;display:flex;align-items:center;gap:8px}
+.panel__head h3 svg{width:16px;height:16px;stroke:var(--accent);fill:none;stroke-width:1.7}
+.panel__body{padding:14px 16px}
+.form-group{margin-bottom:12px}
+.form-group:last-child{margin-bottom:0}
+.form-group label{display:block;font-size:.76rem;font-weight:600;letter-spacing:.03em;color:#b8bdd9;margin-bottom:6px}
+.form-row{display:flex;gap:10px}
+.form-row .form-group{flex:1;margin-bottom:0}
+.input, .textarea, .select{
+  width:100%;padding:9px 11px;border-radius:10px;
+  border:1px solid rgba(255,255,255,.10);
+  background:rgba(0,0,0,.32);color:#fff;font-size:.88rem;
+  outline:none;transition:border-color .18s, background .18s, box-shadow .18s;
+}
+.input:focus, .textarea:focus{border-color:rgba(255,214,10,.45);box-shadow:0 0 0 3px var(--accent-soft);background:rgba(0,0,0,.45)}
+.textarea{resize:vertical;min-height:68px;line-height:1.45}
+.help{font-size:.73rem;color:var(--dim);margin-top:5px;line-height:1.35}
+/* range slider (weight) */
+.range-row{display:flex;align-items:center;gap:12px}
+.range{flex:1;-webkit-appearance:none;appearance:none;height:6px;background:rgba(255,255,255,.12);border-radius:999px;outline:none}
+.range::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:22px;height:22px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent-2));border:2px solid #1a1033;box-shadow:0 2px 10px rgba(255,214,10,.4);cursor:pointer}
+.range::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent-2));border:2px solid #1a1033;box-shadow:0 2px 10px rgba(255,214,10,.4);cursor:pointer}
+.range-labels{display:flex;justify-content:space-between;font-size:.68rem;color:var(--dim);letter-spacing:.04em;margin-top:4px}
+.range-val{font-family:JetBrains Mono,monospace;font-weight:700;color:var(--accent);font-size:.82rem;min-width:3.2em;text-align:right}
+
+/* buttons */
+.btn{
+  appearance:none;display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  padding:9px 16px;border-radius:10px;font-size:.88rem;font-weight:600;letter-spacing:.01em;
+  cursor:pointer;transition:all .18s;border:1px solid transparent;white-space:nowrap;
+}
+.btn:active{transform:translateY(1px)}
+.btn-primary{
+  background:linear-gradient(135deg, #ffd60a 0%, #ff8c00 100%);color:#1a1200;
+  border-color:rgba(255,214,10,.35);box-shadow:var(--shadow-gold);
+}
+.btn-primary:hover{transform:translateY(-1px);box-shadow:0 10px 30px rgba(255,214,10,.32);filter:saturate(1.05)}
+.btn-primary:disabled{opacity:.42;cursor:not-allowed;transform:none;box-shadow:none}
+.btn-ghost{background:rgba(255,255,255,.07);color:#dde0f5;border-color:var(--border)}
+.btn-ghost:hover{background:rgba(255,255,255,.11);border-color:var(--border-strong);color:#fff}
+.btn-danger{background:rgba(255,60,80,.12);color:#ff7a8a;border-color:rgba(255,60,80,.22)}
+.btn-danger:hover{background:rgba(255,60,80,.18)}
+.btn-sm{padding:6px 11px;font-size:.78rem;border-radius:8px}
+.btn-group{display:flex;gap:8px;flex-wrap:wrap}
+.btn-block{width:100%}
+
+/* stats */
+.stats-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.stat{
+  background:rgba(0,0,0,.22);border:1px solid var(--border);border-radius:12px;
+  padding:12px 10px;text-align:center;
+}
+.stat__label{font-size:.68rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+.stat__value{font-size:1.45rem;font-weight:800;color:var(--accent);margin-top:2px;letter-spacing:-.02em}
+.stat__value small{font-size:.85rem;font-weight:600;color:var(--muted)}
+.results-list{max-height:240px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;padding-right:2px}
+.results-list::-webkit-scrollbar{width:5px}
+.results-list::-webkit-scrollbar-thumb{background:rgba(255,214,10,.22);border-radius:99px}
+.result-item{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:9px 11px;border-radius:10px;
+  background:rgba(255,255,255,.04);border:1px solid transparent;
+  font-size:.84rem;animation:slideIn .28s ease-out;
+}
+@keyframes slideIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+.result-item.highlight{background:var(--accent-soft);border-color:rgba(255,214,10,.22)}
+.turn-num{color:var(--muted);font-weight:500;font-size:.78rem}
+.turn-value{font-weight:700;color:var(--accent);font-family:JetBrains Mono,monospace}
+.turn-slot{color:var(--dim);font-size:.78rem}
+.badge{
+  display:inline-flex;align-items:center;min-width:22px;justify-content:center;
+  padding:3px 8px;border-radius:999px;font-size:.72rem;font-weight:700;
+  background:var(--accent-soft);border:1px solid rgba(255,214,10,.22);color:var(--accent);
+  font-family:JetBrains Mono,monospace;
+}
+.empty{color:var(--dim);font-style:italic;font-size:.84rem;text-align:center;padding:14px 8px;border:1px dashed var(--border);border-radius:10px;background:rgba(255,255,255,.02)}
+
+/* saved configs */
+.saved-list{display:flex;flex-direction:column;gap:7px;max-height:160px;overflow-y:auto}
+.saved-list::-webkit-scrollbar{width:5px}
+.saved-list::-webkit-scrollbar-thumb{background:rgba(255,214,10,.22);border-radius:99px}
+.saved-item{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid var(--border);
+}
+.saved-name{font-weight:600;color:#dfe2ff;font-size:.84rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.saved-meta{font-size:.72rem;color:var(--dim)}
+.saved-actions{display:flex;gap:6px;flex-shrink:0}
+.config-input-row{display:flex;gap:8px;margin-bottom:10px}
+.config-input-row .input{flex:1}
+
+/* overlay */
+.overlay{position:fixed;inset:0;background:rgba(4,6,20,.72);backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;z-index:100;padding:20px;animation:fadeIn .22s ease-out}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+.modal{
+  background:linear-gradient(180deg, #171743, #141133);
+  border:1px solid rgba(255,214,10,.18);border-radius:20px;
+  padding:24px;width:min(640px,100%);max-height:min(82vh,760px);overflow:auto;
+  box-shadow:0 24px 70px rgba(0,0,0,.6);animation:scaleIn .24s ease-out;
+}
+@keyframes scaleIn{from{transform:scale(.96);opacity:0}to{transform:scale(1);opacity:1}}
+.modal h2{font-size:1.35rem;font-weight:800;color:var(--accent);text-align:center;letter-spacing:-.02em}
+.modal__sub{color:var(--muted);text-align:center;font-size:.88rem;margin:6px 0 16px}
+.modal-grid{display:grid;gap:6px}
+.modal-row{display:flex;justify-content:space-between;align-items:center;padding:9px 12px;border-radius:10px;font-size:.88rem;background:rgba(255,255,255,.04);border:1px solid transparent}
+.modal-row:nth-child(even){background:rgba(255,255,255,.02)}
+.modal-row .rv{font-weight:700;color:var(--accent);font-family:JetBrains Mono,monospace}
+.summary{display:flex;justify-content:center;gap:28px;padding:14px;margin-top:14px;border-top:1px solid var(--border);background:rgba(0,0,0,.18);border-radius:12px}
+.summary b{color:var(--accent);font-size:1.25rem}
+.hist{display:flex;gap:6px;align-items:flex-end;min-height:88px;padding:12px 0 4px}
+.hist__col{flex:1;text-align:center;min-width:0}
+.hist__bar{margin:0 auto;max-width:36px;border-radius:8px 8px 4px 4px;background:linear-gradient(180deg, var(--accent), #ff8c00);min-height:4px}
+.hist__label{font-size:.68rem;color:var(--muted);margin-top:6px;word-break:break-word;font-family:JetBrains Mono,monospace}
+.hist__count{font-size:.70rem;color:var(--dim);font-weight:600}
+
+/* sound + confetti */
+.sound-btn{
+  position:fixed;right:18px;bottom:18px;z-index:50;
+  width:46px;height:46px;border-radius:50%;
+  background:rgba(255,255,255,.07);border:1px solid var(--border);color:#d6d9f0;
+  font-size:1.2rem;cursor:pointer;display:grid;place-items:center;
+  backdrop-filter:blur(10px);box-shadow:0 8px 24px rgba(0,0,0,.35);transition:all .18s;
+}
+.sound-btn:hover{background:rgba(255,255,255,.12);color:#fff;transform:translateY(-1px)}
+.confetti-host{position:fixed;inset:0;pointer-events:none;z-index:200;overflow:hidden}
+.confetti{position:absolute;width:8px;height:8px;border-radius:2px;animation:fall linear forwards}
+@keyframes fall{0%{transform:translateY(-10px) rotate(0deg);opacity:1}100%{transform:translateY(100vh) rotate(720deg);opacity:0}}
+
+/* responsive */
+@media(max-width:640px){
+  body{padding:14px 12px 28px}
+  .topbar{padding:12px 14px}
+  .brand h1{font-size:1.12rem}
+  .board-card{padding:10px}
+  .statusbar{flex-direction:column;align-items:stretch}
+  .form-row{flex-direction:column}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M18.4 5.6l-1.8 1.8M7.4 16.6l-1.8 1.8"/></svg>
+      </div>
+      <h1>BINDROPS <span>Decision Maker &nbsp;·&nbsp; Let physics decide</span></h1>
+    </div>
+    <div class="topbar__right">
+      <span class="pill" id="topPill">Ready to drop</span>
+      <span class="hint hide-mobile">Press <kbd>Space</kbd> to drop · Click board to aim</span>
+    </div>
+  </header>
+
+  <div class="main-layout">
+    <section class="board-card" aria-label="BinDrops board">
+      <div class="board-head">
+        <div class="board-title">Board</div>
+        <div class="board-actions">
+          <button class="btn btn-primary btn-sm" id="dropBtn">● Drop puck</button>
+          <button class="btn btn-ghost btn-sm" id="autoDropBtn">▶ Auto drop</button>
+          <button class="btn btn-ghost btn-sm" id="resetBtn">Reset</button>
+        </div>
+      </div>
+
+      <div class="canvas-wrap" id="canvasWrap">
+        <canvas id="bindropsCanvas" width="860" height="1135" aria-label="BinDrops board — click to drop puck"></canvas>
+        <div class="ghost-hint" id="ghostHint"><span>Click to drop here</span></div>
+      </div>
+
+      <div class="statusbar" id="statusbar">
+        <div>
+          <div class="status-main" id="gameStatus">Click the board to drop your first puck</div>
+          <div class="status-sub" id="statusSub">Aim anywhere across the top — the puck falls through the pins into a slot.</div>
+        </div>
+        <div class="progress-dots" id="progressDots" aria-hidden="true"></div>
+      </div>
+    </section>
+
+    <aside class="side-panel">
+      <section class="panel" aria-label="Configuration">
+        <div class="panel__head">
+          <h3><svg viewBox="0 0 24 24"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06A1.65 1.65 0 0 0 15 19.4a1.65 1.65 0 0 0-1 .6 1.65 1.65 0 0 0-.33 1 2 2 0 0 1-2 2 2 2 0 0 1-2-2c0-.36.12-.7.33-1A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82-.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-.6-1 1.65 1.65 0 0 0-1-.33 2 2 0 0 1-2-2 2 2 0 0 1 2-2c.36 0 .7.12 1 .33A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0 1.82.33l.06-.06A2 2 0 0 1 9.3 6.44l-.06.06A1.65 1.65 0 0 0 9 8.6a1.65 1.65 0 0 0 1-.6c.21-.3.33-.64.33-1a2 2 0 0 1 2-2 2 2 0 0 1 2 2c0 .36-.12.7-.33 1A1.65 1.65 0 0 0 15 8.6a1.65 1.65 0 0 0 1.82.33l.06-.06A2 2 0 0 1 19.71 11.7l-.06-.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 .6 1c.21.3.33.64.33 1a2 2 0 0 1-2 2c-.36 0-.7-.12-1-.33A1.65 1.65 0 0 0 19.4 15Z"/></svg> Configuration</h3>
+        </div>
+        <div class="panel__body">
+          <div class="form-row">
+            <div class="form-group"><label for="numSlots">Slots (3–15)</label><input class="input" type="number" id="numSlots" value="9" min="3" max="15" inputmode="numeric"></div>
+            <div class="form-group"><label for="numTurns">Turns (1–50)</label><input class="input" type="number" id="numTurns" value="5" min="1" max="50" inputmode="numeric"></div>
+          </div>
+          <div class="form-group">
+            <label for="weightSlider">Puck weight — drop speed</label>
+            <div class="range-row">
+              <input type="range" id="weightSlider" class="range" min="0.5" max="5" step="0.1" value="3">
+              <span class="range-val" id="weightValue">3.0×</span>
+            </div>
+            <div class="range-labels"><span>Floaty</span><span>Heavy — fast</span></div>
+            <div class="help">Heavier = faster fall. Default is 3× the original speed.</div>
+          </div>
+          <div class="form-group">
+            <label for="slotValues">Slot values <span style="font-weight:400;color:var(--dim)">— numbers or labels, comma-separated</span></label>
+            <textarea class="textarea" id="slotValues" rows="2">100,0,75,25,200,25,75,0,100</textarea>
+            <div class="help">Exactly as many values as slots. Try text options like <code>Yes,No,Maybe</code> for decisions.</div>
+          </div>
+          <div class="btn-group">
+            <button class="btn btn-primary" id="applyConfigBtn">Apply &amp; reset</button>
+            <button class="btn btn-ghost" id="defaultConfigBtn">Restore defaults</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" aria-label="Save and load">
+        <div class="panel__head"><h3><svg viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/></svg> Save / Load</h3></div>
+        <div class="panel__body">
+          <div class="config-input-row"><input class="input" type="text" id="configName" placeholder="Name this setup…" maxlength="40"><button class="btn btn-ghost btn-sm" id="saveConfigBtn">Save</button></div>
+          <div id="savedConfigsContainer"><div class="empty" id="noConfigsMsg">No saved setups yet.</div><div class="saved-list" id="savedConfigsList"></div></div>
+        </div>
+      </section>
+
+      <section class="panel" aria-label="Results">
+        <div class="panel__head"><h3><svg viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M7 16l4-4 4 4 4-6"/></svg> Results</h3><span class="badge" id="turnCounter">0 / 5</span></div>
+        <div class="panel__body">
+          <div class="stats-grid">
+            <div class="stat"><div class="stat__label">Total</div><div class="stat__value" id="totalPoints">0</div></div>
+            <div class="stat"><div class="stat__label">Average</div><div class="stat__value" id="avgPoints">—</div></div>
+          </div>
+          <div class="results-list" id="resultsList"></div>
+        </div>
+      </section>
+    </aside>
+  </div>
+</div>
+
+<button class="sound-btn" id="soundToggle" title="Toggle sound" aria-label="Toggle sound">🔊</button>
+<div class="confetti-host" id="confettiContainer" aria-hidden="true"></div>
+
+<script>
+/* ──────────────────────────────────────────────────────────
+  BinDrops Decision Maker — refactored
+   Modules: SoundEngine / Board / Game / UI
+   ────────────────────────────────────────────────────────── */
+'use strict';
+
+/* ---------- constants ---------- */
+const STORAGE_KEY = 'bindrops_configs';
+const DEFAULT_CONFIG = { numSlots: 9, numTurns: 5, slotValues: [100,0,75,25,200,25,75,0,100], weight: 3 };
+const SLOT_COLORS = ['#ff6b6b','#feca57','#48dbfb','#ff9ff3','#54a0ff','#9b59ff','#01b6a0','#ff9f43','#10ac84','#ff6b35','#0abde3','#f368e0','#ff6348','#7bed9f','#70a1ff'];
+const PHYS_BASE = { gravity: 1050, maxSpeed: 1850 };
+const PHYS = { gravity: 1050 * 3, restitution: 0.52, maxSpeed: 1100 + 850 * 3 };
+function syncPhysics(){
+  const w = currentConfig.weight ?? DEFAULT_CONFIG.weight;
+  PHYS.gravity = PHYS_BASE.gravity * w;
+  // scale terminal speed so heavy pucks can actually fall faster instead of hitting the cap
+  PHYS.maxSpeed = 1100 + 850 * w;
+}
+
+/* ---------- helpers ---------- */
+const $ = (s, r=document) => r.querySelector(s);
+function escHtml(s){
+  return String(s).replace(/[&<>"]/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
+}
+function clamp(n,a,b){ return Math.max(a, Math.min(b,n)); }
+function collideLine(p, x1,y1,x2,y2, r){
+  const vx=x2-x1, vy=y2-y1; const len2=vx*vx+vy*vy; if(len2<1e-6) return null;
+  let t=((p.x-x1)*vx + (p.y-y1)*vy)/len2; t=clamp(t,0,1);
+  const cx=x1+vx*t, cy=y1+vy*t; const dx=p.x-cx, dy=p.y-cy; const d=Math.hypot(dx,dy); if(d>=r || d<0.001) return null;
+  return {nx:dx/d, ny:dy/d, pen:r-d};
+}
+function parseSlotValues(raw, expectedLen){
+  const parts = raw.split(',').map(t=>t.trim()).filter(Boolean);
+  if(parts.length !== expectedLen) return { error: `Need exactly ${expectedLen} values, got ${parts.length}.` };
+  const values = parts.map(t => { const n = Number(t); return Number.isFinite(n) && t !== '' ? n : t; });
+  return { values };
+}
+
+/* ---------- SoundEngine ---------- */
+class SoundEngine{
+  constructor(){ this.ctx=null; this.enabled=true; }
+  init(){
+    try{ this.ctx = new (window.AudioContext||window.webkitAudioContext)(); }catch{ this.enabled=false; }
+  }
+  resume(){ if(this.ctx && this.ctx.state==='suspended') this.ctx.resume(); }
+  toggle(){ this.enabled=!this.enabled; return this.enabled; }
+  play(kind, opts={}){
+    if(!this.enabled || !this.ctx) return;
+    this.resume();
+    const t0 = this.ctx.currentTime;
+    const mk = (freq, dur, vol, type='sine')=>{
+      const o=this.ctx.createOscillator(), g=this.ctx.createGain();
+      o.type=type; o.connect(g); g.connect(this.ctx.destination);
+      o.frequency.setValueAtTime(freq, t0);
+      g.gain.setValueAtTime(vol, t0);
+      g.gain.exponentialRampToValueAtTime(0.001, t0+dur);
+      o.start(t0); o.stop(t0+dur);
+    };
+    if(kind==='b'){
+      mk(opts.f || 520 + Math.random()*420, 0.09, 0.12, 'sine');
+    }else if(kind==='w'){
+      mk(280, 0.06, 0.06, 'sine');
+    }else if(kind==='d'){
+      const o=this.ctx.createOscillator(), g=this.ctx.createGain();
+      o.type='sine'; o.connect(g); g.connect(this.ctx.destination);
+      o.frequency.setValueAtTime(180, t0); o.frequency.exponentialRampToValueAtTime(760, t0+0.22);
+      g.gain.setValueAtTime(0.09, t0); g.gain.exponentialRampToValueAtTime(0.001, t0+0.28);
+      o.start(t0); o.stop(t0+0.28);
+    }else if(kind==='l'){
+      [523,659,784].forEach((f,i)=>{
+        const o=this.ctx.createOscillator(), g=this.ctx.createGain();
+        o.type='sine'; o.connect(g); g.connect(this.ctx.destination);
+        const tt=t0+i*0.04;
+        o.frequency.setValueAtTime(f, tt);
+        g.gain.setValueAtTime(0, tt); g.gain.linearRampToValueAtTime(0.11, tt+0.01);
+        g.gain.exponentialRampToValueAtTime(0.001, tt+0.32);
+        o.start(tt); o.stop(tt+0.32);
+      });
+    }else if(kind==='j'){
+      [523,659,784,1047].forEach((f,i)=>{
+        const o=this.ctx.createOscillator(), g=this.ctx.createGain();
+        o.type='sine'; o.connect(g); g.connect(this.ctx.destination);
+        const tt=t0+i*0.08;
+        o.frequency.setValueAtTime(f, tt);
+        g.gain.setValueAtTime(0, tt); g.gain.linearRampToValueAtTime(0.12, tt+0.01);
+        g.gain.exponentialRampToValueAtTime(0.001, tt+0.5);
+        o.start(tt); o.stop(tt+0.5);
+      });
+    }
+  }
+}
+
+/* ---------- Board model ---------- */
+class BinDropsBoard{
+  constructor(canvas){
+    this.canvas=canvas;
+    this.ctx=canvas.getContext('2d');
+    this.W=0; this.H=0; this.dpr=1;
+    this.pad=28; this.topPad=44; this.slotH=68;
+    this.puckR=18; this.pinR=6.8;
+    // derived
+    this.boardLeft=0; this.boardRight=0; this.boardTop=0; this.boardBottom=0;
+    this.pins=[]; this.slots=[]; this.numRows=13;
+    this.hoverX=null;
+  }
+  cssSize(){ return { w: this.W/this.dpr, h: this.H/this.dpr }; }
+  resize(){
+    const wrap = this.canvas.parentElement;
+    // bigger board: up to 880px, taller aspect for visibility
+    const maxW = Math.min(880, (wrap.clientWidth - 20));
+    this.dpr = window.devicePixelRatio || 1;
+    this.canvas.style.width = maxW + 'px';
+    this.canvas.style.height = (maxW * 1.32) + 'px';
+    this.W = Math.floor(maxW * this.dpr);
+    this.H = Math.floor(maxW * 1.32 * this.dpr);
+    this.canvas.width=this.W; this.canvas.height=this.H;
+    this.ctx.setTransform(this.dpr,0,0,this.dpr,0,0);
+    this.rebuild();
+  }
+  rebuild(){
+    const {w, h} = this.cssSize();
+    const pad=this.pad, topPad=this.topPad, slotH=this.slotH;
+    const bw = w - pad*2;
+    const bh = h - topPad - slotH - 18;
+    this.boardLeft=pad; this.boardRight=pad+bw;
+    this.boardTop=topPad; this.boardBottom=topPad+bh;
+    const boardW = this.boardRight - this.boardLeft;
+    const slotW = boardW / currentConfig.numSlots;
+
+    // Dynamic sizing: puck should barely fit between two adjacent pins
+    // gap = slotW - 2*pinR ; puck diameter = gap - small clearance (5px)
+    // Pin scales slightly with slot width; puck is derived from the gap.
+    this.pinR = clamp(slotW * 0.078, 5.8, 8.4);
+    this.puckR = clamp((slotW - this.pinR * 2 - 5) / 2, 15, 34);
+
+    this.numRows = clamp(currentConfig.numSlots + 4, 8, 14);
+    // Start pins lower so a large puck (34px) dropped at the far edge has
+    // ~50px of free fall before the first pin — otherwise the puck spawns
+    // overlapping the side wall + first pin and wedges at the top (y=boardTop-22 clamp).
+    const pinStart = 42;
+    const pinV = (this.boardBottom - this.boardTop - 52) / this.numRows;
+    this.pins=[];
+    for(let row=0; row<this.numRows; row++){
+      const y = this.boardTop + pinStart + pinV*row;
+      const isEven = row%2===0;
+      const offset = isEven ? slotW/2 : 0;
+      const count = isEven ? currentConfig.numSlots : currentConfig.numSlots+1;
+      for(let i=0;i<count;i++){
+        let x = this.boardLeft + offset + i*slotW;
+        // Fix side trap: clamp pins to stay inside walls instead of deleting them.
+        // Deleting edge pins left a wide vertical chute between wall and next pin
+        // where the large puck (34px radius) could wedge and never reach the slots.
+        x = clamp(x, this.boardLeft + this.pinR + 3, this.boardRight - this.pinR - 3);
+        // avoid duplicate pins after clamping (two pins collapsing to same wall position)
+        if(this.pins.length){
+          const prev=this.pins[this.pins.length-1];
+          if(prev.row===row && Math.abs(prev.x - x) < this.pinR) continue;
+        }
+        this.pins.push({x,y,r:this.pinR,row});
+      }
+    }
+    // Angled side funnels — close the top corner pockets that trap the puck.
+    // They are very short and end well above the first pin row (at +42) so they
+    // never overlap a pin and create a double-constraint trap. Inset is small
+    // (8px) so a large puck (34px) near the wall clears the funnel before
+    // reaching the first pin.
+    this.funnels=[
+      {x1:this.boardLeft, y1:this.boardTop-18, x2:this.boardLeft+8, y2:this.boardTop+10},
+      {x1:this.boardRight, y1:this.boardTop-18, x2:this.boardRight-8, y2:this.boardTop+10}
+    ];
+    this.slots=[];
+    for(let i=0;i<currentConfig.numSlots;i++){
+      this.slots.push({ x:this.boardLeft+slotW*i, w:slotW, y:this.boardBottom+6, h:slotH, index:i, value: currentConfig.slotValues[i] ?? '?' });
+    }
+  }
+  cssToBoardX(cssX, rect){
+    const {w}=this.cssSize();
+    const cssW = rect.width;
+    return cssX * w / cssW;
+  }
+}
+
+/* ---------- Game state ---------- */
+let currentConfig = { ...DEFAULT_CONFIG, slotValues:[...DEFAULT_CONFIG.slotValues] };
+syncPhysics();
+const game = {
+  puck:null, isAnimating:false, currentTurn:0, results:[], totalPoints:0,
+  finished:false, finalShown:false, dropX:null
+};
+const sound = new SoundEngine();
+const canvas = $('#bindropsCanvas');
+const board = new BinDropsBoard(canvas);
+
+/* ---------- Physics ---------- */
+function createPuck(x){
+  return { x, y: board.boardTop - 16, vx:(Math.random()-0.5)*18, vy:0, active:true, trail:[], settled:false };
+}
+function stepPuck(dt){
+  const p=game.puck; if(!p||!p.active) return;
+  p.vy += PHYS.gravity * dt;
+  const sp=Math.hypot(p.vx,p.vy);
+  if(sp>PHYS.maxSpeed){ p.vx*=PHYS.maxSpeed/sp; p.vy*=PHYS.maxSpeed/sp; }
+  p.x += p.vx*dt; p.y += p.vy*dt;
+  p.trail.push({x:p.x,y:p.y}); if(p.trail.length>44) p.trail.shift();
+  const pr=board.puckR;
+  // Vertical side walls — stronger rebound + anti-stick nudge so a large puck
+  // never wedges in the narrow wall-pin pocket.
+  if(p.x - pr < board.boardLeft){
+    p.x=board.boardLeft+pr+1;
+    p.vx=Math.abs(p.vx)*0.68 + 55 + Math.random()*25;
+    if(p.vy < 180) p.vy += 90;
+    sound.play('w');
+  } else if(p.x + pr > board.boardRight){
+    p.x=board.boardRight-pr-1;
+    p.vx=-(Math.abs(p.vx)*0.68 + 55 + Math.random()*25);
+    if(p.vy < 180) p.vy += 90;
+    sound.play('w');
+  }
+  // Funnel walls at the top corners
+  if(board.funnels){
+    for(const f of board.funnels){
+      const cx = collideLine(p, f.x1,f.y1,f.x2,f.y2, pr);
+      if(cx) { p.x+=cx.nx*cx.pen; p.y+=cx.ny*cx.pen; const vdn=p.vx*cx.nx+p.vy*cx.ny; if(vdn<0){ p.vx-=(1+PHYS.restitution)*vdn*cx.nx; p.vy-=(1+PHYS.restitution)*vdn*cx.ny; p.vx+=(Math.random()-0.5)*18; } sound.play('w'); }
+    }
+  }
+  // Stuck detection: if puck barely moves vertically while hugging a wall, kick it inward/down
+  p._stuckT = (Math.abs(p.vy) < 45 && (p.x - pr < board.boardLeft+12 || p.x + pr > board.boardRight-12)) ? (p._stuckT||0)+dt : 0;
+  if(p._stuckT > 0.35){
+    p.vx = (p.x < (board.boardLeft+board.boardRight)/2 ? 1 : -1) * (120 + Math.random()*80);
+    p.vy += 160; p._stuckT=0;
+  }
+  for(let i=0;i<board.pins.length;i++){
+    const pin=board.pins[i];
+    const dx=p.x-pin.x, dy=p.y-pin.y;
+    const dist=Math.hypot(dx,dy), md=pr+pin.r;
+    if(dist<md && dist>0.001){
+      const nx=dx/dist, ny=dy/dist;
+      p.x+=nx*(md-dist); p.y+=ny*(md-dist);
+      const vdn=p.vx*nx + p.vy*ny;
+      if(vdn<0){
+        p.vx -= (1+PHYS.restitution)*vdn*nx;
+        p.vy -= (1+PHYS.restitution)*vdn*ny;
+        p.vx += (Math.random()-0.5)*42;
+        sound.play('b',{f: 420 + pin.row*28 + Math.random()*180});
+      }
+    }
+  }
+  if(p.y < board.boardTop - 22){ p.y=board.boardTop-22; p.vy=Math.abs(p.vy)*0.32; }
+  if(p.y > board.boardBottom + 10){
+    p.active=false; p.settled=true;
+    let landed=null;
+    for(const sl of board.slots){ if(p.x>=sl.x && p.x<sl.x+sl.w){ landed=sl; break; } }
+    if(!landed) landed = board.slots[board.slots.length-1];
+    if(landed){
+      const val=landed.value, isNum=typeof val==='number';
+      game.results.push({ turn: game.currentTurn+1, value: val, slot: landed.index, isNum });
+      if(isNum) game.totalPoints += val;
+      const nums=currentConfig.slotValues.filter(v=>typeof v==='number');
+      const maxV=nums.length?Math.max(...nums):0;
+      if(isNum && val===maxV && maxV>0){ sound.play('j'); spawnConfetti(110); }
+      else { sound.play('l'); if(isNum && val>0 && maxV>0 && val>=maxV*0.72) spawnConfetti(34); }
+      game.finished=true;
+    }
+    updateUI();
+  }
+}
+
+/* ---------- Rendering ---------- */
+function render(){
+  const ctx=board.ctx;
+  const {w,h}=board.cssSize();
+  ctx.clearRect(0,0,w,h);
+
+  // backdrop
+  const g=ctx.createLinearGradient(0,0,0,h);
+  g.addColorStop(0,'#0a0a2e'); g.addColorStop(0.55,'#0d0e36'); g.addColorStop(1,'#090a22');
+  ctx.fillStyle=g; ctx.fillRect(0,0,w,h);
+
+  // subtle grid dots
+  ctx.fillStyle='rgba(255,255,255,.04)';
+  for(let y=board.boardTop; y<board.boardBottom; y+=28){
+    for(let x=board.boardLeft; x<board.boardRight; x+=28){
+      ctx.beginPath(); ctx.arc(x,y,0.7,0,Math.PI*2); ctx.fill();
+    }
+  }
+
+  // board inner plate
+  ctx.fillStyle='rgba(255,255,255,.02)';
+  ctx.strokeStyle='rgba(255,255,255,.07)';
+  ctx.lineWidth=1;
+  // rounded plate
+  roundRect(ctx, board.boardLeft-6, board.boardTop-8, (board.boardRight-board.boardLeft)+12, (board.boardBottom-board.boardTop)+16, 14);
+  ctx.fill(); ctx.stroke();
+
+  // pins with glow
+  for(const pin of board.pins){
+    const glow=ctx.createRadialGradient(pin.x,pin.y,0,pin.x,pin.y,pin.r*2.2);
+    glow.addColorStop(0,'rgba(255,255,255,.85)'); glow.addColorStop(0.28,'rgba(200,205,230,.42)'); glow.addColorStop(1,'rgba(200,205,230,0)');
+    ctx.fillStyle=glow; ctx.beginPath(); ctx.arc(pin.x,pin.y,pin.r*2.2,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='rgba(180,185,210,.72)'; ctx.beginPath(); ctx.arc(pin.x,pin.y,pin.r,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='rgba(255,255,255,.38)'; ctx.beginPath(); ctx.arc(pin.x-pin.r*0.22,pin.y-pin.r*0.22,pin.r*0.32,0,Math.PI*2); ctx.fill();
+  }
+
+  // slots
+  for(const sl of board.slots){
+    const col=SLOT_COLORS[sl.index % SLOT_COLORS.length];
+    // card
+    ctx.fillStyle=col+'22'; // hex alpha
+    roundRect(ctx, sl.x+1, sl.y, sl.w-3, sl.h, 10); ctx.fill();
+    ctx.strokeStyle=col+'66'; ctx.lineWidth=1.1; roundRect(ctx, sl.x+1, sl.y, sl.w-3, sl.h, 10); ctx.stroke();
+    // value
+    const text = typeof sl.value==='number' ? (sl.value>=0?'+':'')+sl.value : String(sl.value);
+    ctx.fillStyle=col;
+    const fs = clamp(sl.w*0.24, 11, 15);
+    ctx.font=`800 ${fs}px Inter, sans-serif`;
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    // truncate if too wide
+    let t=text;
+    if(ctx.measureText(t).width > sl.w-14){
+      while(t.length>1 && ctx.measureText(t+'…').width > sl.w-14) t=t.slice(0,-1);
+      t+='…';
+    }
+    ctx.fillText(t, sl.x+sl.w/2, sl.y+sl.h/2);
+    // slot index tiny
+    ctx.fillStyle='rgba(255,255,255,.45)'; ctx.font=`600 7px Inter, sans-serif`;
+    ctx.fillText(String(sl.index+1), sl.x+sl.w/2, sl.y+10);
+  }
+
+  // hover ghost
+  if(board.hoverX!=null && !game.isAnimating && !game.finalShown && game.currentTurn < currentConfig.numTurns){
+    const hx=board.hoverX, hy=board.boardTop-16;
+    ctx.globalAlpha=0.42; ctx.setLineDash([4,4]); ctx.strokeStyle='rgba(255,214,10,.55)'; ctx.lineWidth=1;
+    ctx.beginPath(); ctx.moveTo(hx, board.boardTop-6); ctx.lineTo(hx, board.boardBottom); ctx.stroke();
+    ctx.setLineDash([]); ctx.globalAlpha=1;
+    // ghost puck
+    ctx.globalAlpha=0.22;
+    const pg=ctx.createRadialGradient(hx-2,hy-2,0,hx,hy,board.puckR);
+    pg.addColorStop(0,'#fff6a8'); pg.addColorStop(0.45,'#ffd60a'); pg.addColorStop(1,'#ff8c00');
+    ctx.fillStyle=pg; ctx.beginPath(); ctx.arc(hx,hy,board.puckR,0,Math.PI*2); ctx.fill();
+    ctx.globalAlpha=1;
+    ctx.fillStyle='rgba(255,255,255,.14)'; ctx.beginPath(); ctx.arc(hx-board.puckR*0.25, hy-board.puckR*0.25, board.puckR*0.28,0,Math.PI*2); ctx.fill();
+  }
+
+  // trail
+  if(game.puck && game.puck.trail.length>1){
+    for(let i=1;i<game.puck.trail.length;i++){
+      const a=i/game.puck.trail.length;
+      ctx.strokeStyle=`rgba(255,214,10,${a*0.52})`;
+      ctx.lineWidth=a*3.8; ctx.lineCap='round';
+      ctx.beginPath(); ctx.moveTo(game.puck.trail[i-1].x, game.puck.trail[i-1].y);
+      ctx.lineTo(game.puck.trail[i].x, game.puck.trail[i].y); ctx.stroke();
+    }
+  }
+  // puck
+  if(game.puck && game.puck.active){
+    const p=game.puck;
+    const glow2=ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,board.puckR*3.2);
+    glow2.addColorStop(0,'rgba(255,214,10,.28)'); glow2.addColorStop(1,'rgba(255,214,10,0)');
+    ctx.fillStyle=glow2; ctx.beginPath(); ctx.arc(p.x,p.y,board.puckR*3.2,0,Math.PI*2); ctx.fill();
+    const pg=ctx.createRadialGradient(p.x-board.puckR*0.3,p.y-board.puckR*0.3,0,p.x,p.y,board.puckR);
+    pg.addColorStop(0,'#fff7b8'); pg.addColorStop(0.42,'#ffd60a'); pg.addColorStop(0.82,'#ff8c00'); pg.addColorStop(1,'#b05a00');
+    ctx.fillStyle=pg; ctx.beginPath(); ctx.arc(p.x,p.y,board.puckR,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='rgba(255,255,255,.32)'; ctx.beginPath(); ctx.arc(p.x-board.puckR*0.26,p.y-board.puckR*0.26,board.puckR*0.3,0,Math.PI*2); ctx.fill();
+    ctx.strokeStyle='rgba(0,0,0,.18)'; ctx.lineWidth=1; ctx.beginPath(); ctx.arc(p.x,p.y,board.puckR,0,Math.PI*2); ctx.stroke();
+  }
+  // slot highlight after settle
+  if(game.puck && game.puck.settled && game.finished && game.results.length){
+    const last=game.results[game.results.length-1];
+    const sl=board.slots.find(s=>s.index===last.slot);
+    if(sl){
+      ctx.fillStyle='rgba(255,214,10,.13)'; roundRect(ctx, sl.x+1, sl.y, sl.w-3, sl.h, 10); ctx.fill();
+      ctx.strokeStyle='#ffd60a'; ctx.lineWidth=1.8; roundRect(ctx, sl.x+1, sl.y, sl.w-3, sl.h, 10); ctx.stroke();
+    }
+  }
+}
+function roundRect(c,x,y,w,h,r){
+  c.beginPath();
+  c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+r,r); c.arcTo(x+w,y+h,x+w-r,y+h,r);
+  c.arcTo(x,y+h,x,y+h-r,r); c.arcTo(x,y,x+r,y,r); c.closePath();
+}
+
+/* ---------- Confetti ---------- */
+function spawnConfetti(n=50){
+  const host=$('#confettiContainer');
+  const cols=['#ff6b6b','#feca57','#48dbfb','#ff9ff3','#54a0ff','#9b59ff','#ffd60a','#2dd4bf','#ff8c42'];
+  for(let i=0;i<n;i++){
+    const el=document.createElement('div');
+    el.className='confetti';
+    el.style.left=(Math.random()*100)+'%';
+    el.style.top='-10px';
+    el.style.background=cols[Math.floor(Math.random()*cols.length)];
+    el.style.width=(5+Math.random()*8)+'px';
+    el.style.height=(5+Math.random()*8)+'px';
+    el.style.borderRadius=Math.random()>0.5?'50%':'3px';
+    el.style.animationDuration=(1.4+Math.random()*1.8)+'s';
+    el.style.animationDelay=(Math.random()*0.4)+'s';
+    host.appendChild(el);
+    setTimeout(()=>el.remove(), 4200);
+  }
+}
+
+/* ---------- UI ---------- */
+function updateUI(){
+  $('#turnCounter').textContent = `${game.currentTurn} / ${currentConfig.numTurns}`;
+  const total = game.results.filter(r=>r.isNum).reduce((a,b)=>a+b.value,0);
+  game.totalPoints=total;
+  $('#totalPoints').textContent = String(total);
+  const nums = game.results.filter(r=>r.isNum);
+  $('#avgPoints').textContent = nums.length ? (total/nums.length).toFixed(1) : '—';
+
+  const list=$('#resultsList'); list.innerHTML='';
+  if(game.results.length===0){
+    list.innerHTML='<div class="empty">No drops yet — aim and drop the puck.</div>';
+  }else{
+    game.results.forEach((r,i)=>{
+      const div=document.createElement('div');
+      div.className='result-item' + (i===game.results.length-1 && !game.isAnimating ? ' highlight' : '');
+      const v = r.isNum ? (r.value>=0?'+':'')+r.value : escHtml(r.value);
+      div.innerHTML=`<span class="turn-num">Turn ${r.turn}</span><span class="turn-value">${v}</span><span class="turn-slot">Slot ${r.slot+1}</span>`;
+      list.appendChild(div);
+    });
+    list.scrollTop=list.scrollHeight;
+  }
+  // dots
+  const dots=$('#progressDots'); dots.innerHTML='';
+  for(let i=0;i<currentConfig.numTurns;i++){
+    const d=document.createElement('i');
+    if(i < game.currentTurn) d.className='done';
+    else if(i===game.currentTurn && !game.finalShown) d.className='active';
+    dots.appendChild(d);
+  }
+  // top pill
+  const pill=$('#topPill');
+  if(game.finalShown) pill.textContent='Complete';
+  else if(game.isAnimating) pill.textContent=`Turn ${game.currentTurn+1} · dropping…`;
+  else if(game.currentTurn===0) pill.textContent='Ready to drop';
+  else pill.textContent=`Turn ${game.currentTurn+1} of ${currentConfig.numTurns}`;
+
+  // drop buttons
+  $('#dropBtn').disabled = game.isAnimating || game.finalShown || game.currentTurn>=currentConfig.numTurns || autoDropActive;
+  updateAutoDropBtn();
+}
+function setStatus(main, sub){
+  if(main) $('#gameStatus').textContent=main;
+  if(sub!==undefined) $('#statusSub').textContent=sub;
+}
+
+/* ---------- Auto drop + auto-scroll ---------- */
+let autoDropActive=false;
+function randomDropX(){
+  const min=board.boardLeft+board.puckR+2, max=board.boardRight-board.puckR-2;
+  return min + Math.random()*(max-min);
+}
+function updateAutoDropBtn(){
+  const btn=$('#autoDropBtn'); if(!btn) return;
+  const running=autoDropActive;
+  const done=game.finalShown || game.currentTurn>=currentConfig.numTurns;
+  btn.disabled = done && !running;
+  btn.textContent = running ? '■ Stop' : '▶ Auto drop';
+  btn.classList.toggle('is-running', running);
+}
+function startAutoDrop(){
+  if(autoDropActive || game.finalShown || game.currentTurn>=currentConfig.numTurns) return;
+  autoDropActive=true; updateAutoDropBtn(); updateUI();
+  // kick off immediately if not already animating
+  if(!game.isAnimating) startTurn(randomDropX());
+}
+function stopAutoDrop(){
+  autoDropActive=false; updateAutoDropBtn(); updateUI();
+}
+function keepPuckInView(){
+  if(!game.puck || !game.puck.active) return;
+  const rect=canvas.getBoundingClientRect();
+  const {h}=board.cssSize();
+  // puck Y in CSS pixels from canvas top — map board coords to screen
+  const puckCssY = (game.puck.y / h) * rect.height;
+  const puckScreenY = rect.top + puckCssY;
+  const vh=window.innerHeight;
+  // Always keep puck at viewport center so it never drifts to the
+  // bottom edge and disappears before the scroll catches up.
+  // Use instant scroll each frame for tight tracking; the puck itself
+  // moves smoothly (60fps), so the scroll appears smooth as well.
+  const targetCenter = vh * 0.5;
+  const delta = puckScreenY - targetCenter;
+  if(Math.abs(delta) < 1) return;
+  const puckDocumentY = window.scrollY + puckScreenY;
+  const targetScroll = puckDocumentY - targetCenter;
+  const maxScroll = Math.max(0, document.documentElement.scrollHeight - vh);
+  const clamped = clamp(targetScroll, 0, maxScroll);
+  // Use instant for per-frame tight follow — smooth would lag and let a
+  // fast (3× weight) puck outrun the viewport and disappear off bottom.
+  // html{scroll-behavior:smooth} is kept for user-initiated scrolls.
+  try{ window.scrollTo({top: clamped, behavior: 'instant'}); }
+  catch{ window.scrollTo(0, clamped); }
+}
+
+/* ---------- Game flow ---------- */
+let rafId=null, lastT=0;
+function loop(t){
+  const dt = lastT ? Math.min((t-lastT)/1000, 0.033) : 0.016;
+  lastT=t;
+  if(game.isAnimating && game.puck && game.puck.active){
+    stepPuck(dt);
+    keepPuckInView();
+    if(game.puck && game.puck.settled){ game.isAnimating=false; onTurnComplete(); }
+  }
+  render();
+  rafId=requestAnimationFrame(loop);
+}
+function ensureLoop(){ if(!rafId){ lastT=0; rafId=requestAnimationFrame(loop); } }
+
+function startTurn(dropX){
+  if(game.isAnimating || game.finalShown) return;
+  if(game.currentTurn >= currentConfig.numTurns){ showFinal(); return; }
+  if(!sound.ctx) sound.init();
+  sound.resume();
+  const x = clamp(dropX, board.boardLeft+board.puckR+1, board.boardRight-board.puckR-1);
+  game.dropX=x; game.puck=createPuck(x); game.finished=false; game.isAnimating=true;
+  sound.play('d');
+  setStatus(`Turn ${game.currentTurn+1}: puck dropping…`, 'Watch it bounce — results update when it lands.');
+  updateUI(); ensureLoop();
+  // hide ghost hint
+  $('#ghostHint').classList.remove('visible');
+}
+function onTurnComplete(){
+  updateUI();
+  const last=game.results[game.results.length-1];
+  setStatus(`Landed on ${last.value}  ·  Slot ${last.slot+1}`, last.isNum ? `Total ${game.totalPoints}  ·  ${game.currentTurn+1}/${currentConfig.numTurns} turns` : `${game.currentTurn+1}/${currentConfig.numTurns} turns`);
+  game.currentTurn++; updateUI();
+  // Auto drop: queue next random drop — pause a couple seconds so the landing
+  // is readable, then smoothly scroll back to the top so the next drop's
+  // full path is visible from the start.
+  if(autoDropActive){
+    if(game.currentTurn >= currentConfig.numTurns){
+      stopAutoDrop(); showFinal(); return;
+    } else {
+      // keep showing progress but don't show inline buttons during auto
+      const sb=$('#statusSub');
+      sb.innerHTML=`<span style="color:var(--accent)">Auto dropping…</span> <span style="margin-left:6px;color:var(--dim)">${game.currentTurn}/${currentConfig.numTurns} done — next drop in 2s (will scroll to top)</span>`;
+      setTimeout(()=>{
+        if(!autoDropActive || game.isAnimating || game.finalShown || game.currentTurn >= currentConfig.numTurns) return;
+        // scroll the top of the board into view first so the puck's entry is visible
+        try{ $('#canvasWrap').scrollIntoView({behavior:'smooth', block:'start'}); }catch{ window.scrollTo({top:0, behavior:'smooth'}); }
+        setTimeout(()=>{
+          if(autoDropActive && !game.isAnimating && !game.finalShown && game.currentTurn < currentConfig.numTurns){
+            startTurn(randomDropX());
+          }
+        }, 700);
+      }, 2000);
+      return;
+    }
+  }
+  if(game.currentTurn >= currentConfig.numTurns){
+    showFinal();
+  }else{
+    // inline actions in status bar for quick next drop
+    const sb=$('#statusSub');
+    sb.innerHTML=`<button class="btn btn-primary btn-sm" id="inlineDrop">Drop again</button> <button class="btn btn-ghost btn-sm" id="inlineQuit">Finish early</button> <span style="margin-left:6px;color:var(--dim)">or click the board / press Space</span>`;
+    $('#inlineDrop')?.addEventListener('click', ()=> startTurn(board.boardLeft + (board.boardRight-board.boardLeft)/2 + (Math.random()-0.5)*40));
+    $('#inlineQuit')?.addEventListener('click', showFinal);
+  }
+}
+
+function showFinal(){
+  if(game.finalShown) return;
+  autoDropActive=false; updateAutoDropBtn();
+  game.finalShown=true; game.isAnimating=false; if(game.puck) game.puck.active=false;
+  updateUI();
+  const overlay=document.createElement('div'); overlay.className='overlay'; overlay.id='finalOverlay';
+  const m=document.createElement('div'); m.className='modal';
+  let html=`<h2>Final results</h2><p class="modal__sub">${game.results.length} of ${currentConfig.numTurns} turns completed</p>`;
+  if(game.results.length===0){
+    html+=`<div class="empty">No turns were played.</div>`;
+  }else{
+    html+=`<div class="modal-grid">`;
+    game.results.forEach(r=>{
+      const v=r.isNum?(r.value>=0?'+':'')+r.value:escHtml(r.value);
+      html+=`<div class="modal-row"><span>Turn ${r.turn}</span><span>Slot ${r.slot+1}</span><span class="rv">${v}</span></div>`;
+    });
+    html+=`</div>`;
+    const nums=game.results.filter(r=>r.isNum);
+    if(nums.length){
+      const tot=nums.reduce((a,b)=>a+b.value,0);
+      html+=`<div class="summary"><div><span style="color:var(--dim);font-size:.78rem">Total</span><br><b>${tot}</b></div><div><span style="color:var(--dim);font-size:.78rem">Average</span><br><b>${(tot/nums.length).toFixed(1)}</b></div></div>`;
+    }
+    // histogram
+    const counts={}; game.results.forEach(r=>{ const k=String(r.value); counts[k]=(counts[k]||0)+1; });
+    const maxC=Math.max(...Object.values(counts),1);
+    html+=`<h3 style="margin-top:16px;font-size:.82rem;letter-spacing:.06em;text-transform:uppercase;color:#c7cbe6">Distribution</h3>`;
+    html+=`<div class="hist">`;
+    for(const k of Object.keys(counts)){
+      const pct=(counts[k]/maxC)*100;
+      html+=`<div class="hist__col"><div class="hist__count">${counts[k]}</div><div class="hist__bar" style="height:${Math.max(6,pct*0.78)}px"></div><div class="hist__label">${escHtml(k)}</div></div>`;
+    }
+    html+=`</div>`;
+  }
+  html+=`<div class="btn-group" style="justify-content:center;margin-top:18px"><button class="btn btn-primary" id="playAgainBtn">↺ Play again</button><button class="btn btn-ghost" id="closeResultsBtn">Close</button></div>`;
+  m.innerHTML=html; overlay.appendChild(m); document.body.appendChild(overlay);
+  overlay.addEventListener('click', e=>{ if(e.target===overlay) overlay.remove(); });
+  setTimeout(()=>{
+    $('#playAgainBtn')?.addEventListener('click', resetGame);
+    $('#closeResultsBtn')?.addEventListener('click', ()=> overlay.remove());
+  },30);
+  setStatus(game.results.length?`All done — best is ${(() => { const ns=game.results.filter(r=>r.isNum); return ns.length?Math.max(...ns.map(r=>r.value)):'—'; })()}`:'Finished', 'Open results again from the dots, or reset to play again.');
+}
+function resetGame(){
+  $('#finalOverlay')?.remove();
+  autoDropActive=false; updateAutoDropBtn();
+  game.currentTurn=0; game.results=[]; game.totalPoints=0;
+  game.isAnimating=false; game.finished=false; game.finalShown=false; game.puck=null; game.dropX=null;
+  setStatus('Click the board to drop your first puck', 'Aim anywhere across the top — the puck falls through the pins into a slot.');
+  updateUI(); spawnConfetti(22);
+}
+
+/* ---------- Config ---------- */
+function applyConfig(){
+  const nSlots=parseInt($('#numSlots').value,10);
+  const nTurns=parseInt($('#numTurns').value,10);
+  const raw=$('#slotValues').value.trim();
+  const w = parseFloat($('#weightSlider').value);
+  if(!Number.isFinite(nSlots) || nSlots<3 || nSlots>15){ alert('Slots must be between 3 and 15.'); return; }
+  if(!Number.isFinite(nTurns) || nTurns<1 || nTurns>50){ alert('Turns must be between 1 and 50.'); return; }
+  if(!Number.isFinite(w) || w < 0.5 || w > 5){ alert('Weight must be 0.5–5.'); return; }
+  const parsed=parseSlotValues(raw, nSlots);
+  if(parsed.error){ alert(parsed.error); return; }
+  currentConfig={ numSlots:nSlots, numTurns:nTurns, slotValues: parsed.values, weight: w };
+  syncPhysics();
+  // resize board to new column count
+  resetGame(); board.rebuild(); updateUI(); spawnConfetti(14);
+}
+function restoreDefaults(){
+  $('#numSlots').value=String(DEFAULT_CONFIG.numSlots);
+  $('#numTurns').value=String(DEFAULT_CONFIG.numTurns);
+  $('#weightSlider').value=String(DEFAULT_CONFIG.weight);
+  $('#weightValue').textContent = DEFAULT_CONFIG.weight.toFixed(1) + '×';
+  $('#slotValues').value=DEFAULT_CONFIG.slotValues.join(',');
+  applyConfig();
+}
+function onWeightInput(){
+  const w=parseFloat($('#weightSlider').value);
+  $('#weightValue').textContent = w.toFixed(1) + '×';
+  currentConfig.weight = w;
+  syncPhysics();
+}
+
+/* ---------- Save / Load ---------- */
+function loadStore(){ try{ const r=localStorage.getItem(STORAGE_KEY); return r?JSON.parse(r):{}; }catch{ return {}; } }
+function saveStore(o){ localStorage.setItem(STORAGE_KEY, JSON.stringify(o)); }
+function renderSaved(){
+  const store=loadStore();
+  const list=$('#savedConfigsList'), empty=$('#noConfigsMsg');
+  list.innerHTML='';
+  const names=Object.keys(store);
+  if(names.length===0){ empty.style.display='block'; return; }
+  empty.style.display='none';
+  names.forEach(name=>{
+    const c=store[name];
+    const row=document.createElement('div'); row.className='saved-item';
+    const w = c.weight ?? DEFAULT_CONFIG.weight;
+    const meta = `${c.numSlots} slots · ${c.numTurns} turns · ${w.toFixed(1)}× weight`;
+    row.innerHTML=`<div style="min-width:0"><div class="saved-name">${escHtml(name)}</div><div class="saved-meta">${escHtml(meta)}</div></div><div class="saved-actions"><button class="btn btn-ghost btn-sm" data-load>Load</button><button class="btn btn-danger btn-sm" data-del aria-label="Delete">✕</button></div>`;
+    row.querySelector('[data-load]').addEventListener('click', ()=> loadConfig(name));
+    row.querySelector('[data-del]').addEventListener('click', ()=> deleteConfig(name));
+    list.appendChild(row);
+  });
+}
+function saveCurrent(){
+  const name=$('#configName').value.trim();
+  if(!name){ alert('Enter a name for this setup.'); return; }
+  const store=loadStore();
+  store[name]={ numSlots: currentConfig.numSlots, numTurns: currentConfig.numTurns, slotValues:[...currentConfig.slotValues], weight: currentConfig.weight ?? DEFAULT_CONFIG.weight };
+  saveStore(store); renderSaved(); $('#configName').value='';
+}
+function loadConfig(name){
+  const store=loadStore(); const c=store[name]; if(!c) return;
+  $('#numSlots').value=String(c.numSlots);
+  $('#numTurns').value=String(c.numTurns);
+  $('#weightSlider').value=String(c.weight ?? DEFAULT_CONFIG.weight);
+  $('#weightValue').textContent = (c.weight ?? DEFAULT_CONFIG.weight).toFixed(1)+'×';
+  $('#slotValues').value=c.slotValues.join(',');
+  applyConfig();
+}
+function deleteConfig(name){
+  const store=loadStore(); delete store[name]; saveStore(store); renderSaved();
+}
+
+/* ---------- Input wiring ---------- */
+function boardXFromEvent(e){
+  const rect=canvas.getBoundingClientRect();
+  const cssX = (e.touches? e.touches[0].clientX : e.clientX) - rect.left;
+  return board.cssToBoardX(cssX, rect);
+}
+canvas.addEventListener('click', e=>{
+  if(game.isAnimating || game.finalShown) return;
+  if(game.currentTurn >= currentConfig.numTurns){ showFinal(); return; }
+  const rect=canvas.getBoundingClientRect();
+  const cssX=e.clientX-rect.left;
+  const {w}=board.cssSize();
+  const leftPx=(board.boardLeft/w)*rect.width, rightPx=(board.boardRight/w)*rect.width;
+  if(cssX<leftPx || cssX>rightPx){
+    startTurn(board.boardLeft + (board.boardRight-board.boardLeft)/2);
+  }else{
+    startTurn(board.cssToBoardX(cssX, rect));
+  }
+});
+canvas.addEventListener('mousemove', e=>{
+  if(game.isAnimating || game.finalShown) return;
+  const rect=canvas.getBoundingClientRect();
+  const bx=board.cssToBoardX(e.clientX-rect.left, rect);
+  board.hoverX = clamp(bx, board.boardLeft+2, board.boardRight-2);
+  $('#ghostHint').classList.add('visible');
+  const wrapRect=$('#canvasWrap').getBoundingClientRect();
+  // position hint centered at hover
+  const cssW=rect.width, {w}=board.cssSize();
+  const cssX = (board.hoverX / w) * cssW;
+  $('#ghostHint').style.transform=`translateX(${cssX - wrapRect.width/2 + 10}px)`;
+});
+canvas.addEventListener('mouseleave', ()=>{
+  board.hoverX=null; $('#ghostHint').classList.remove('visible');
+});
+canvas.addEventListener('touchstart', e=>{
+  if(game.isAnimating || game.finalShown) return;
+  e.preventDefault();
+  if(game.currentTurn>=currentConfig.numTurns){ showFinal(); return; }
+  startTurn(boardXFromEvent(e));
+}, {passive:false});
+
+document.addEventListener('keydown', e=>{
+  if((e.key===' '||e.key==='Enter') && !game.isAnimating && !game.finalShown && game.currentTurn < currentConfig.numTurns){
+    // avoid space scrolling when typing in inputs
+    if(e.target instanceof HTMLElement && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+    e.preventDefault();
+    const x = board.hoverX ?? (board.boardLeft + (board.boardRight-board.boardLeft)/2 + (Math.random()-0.5)*50);
+    startTurn(x);
+  }
+  if(e.key==='Escape') $('#finalOverlay')?.remove();
+});
+
+$('#dropBtn').addEventListener('click', ()=>{
+  if(game.isAnimating || game.finalShown) return;
+  if(game.currentTurn>=currentConfig.numTurns){ showFinal(); return; }
+  const x = board.hoverX ?? (board.boardLeft + (board.boardRight-board.boardLeft)/2 + (Math.random()-0.5)*50);
+  startTurn(x);
+});
+$('#autoDropBtn').addEventListener('click', ()=>{
+  if(autoDropActive){ stopAutoDrop(); return; }
+  if(game.finalShown || game.currentTurn>=currentConfig.numTurns) return;
+  // bring the top of the board into view so the drop is visible, then auto-play
+  try{ $('#canvasWrap').scrollIntoView({behavior:'smooth', block:'start'}); }catch{}
+  startAutoDrop();
+});
+$('#resetBtn').addEventListener('click', resetGame);
+$('#applyConfigBtn').addEventListener('click', applyConfig);
+$('#defaultConfigBtn').addEventListener('click', restoreDefaults);
+$('#saveConfigBtn').addEventListener('click', saveCurrent);
+$('#configName').addEventListener('keydown', e=>{ if(e.key==='Enter') saveCurrent(); });
+$('#soundToggle').addEventListener('click', function(){
+  const on=sound.toggle(); this.textContent=on?'🔊':'🔇'; this.title=on?'Sound on':'Sound off';
+});
+
+/* weight slider live update (no reset needed) */
+$('#weightSlider').addEventListener('input', onWeightInput);
+
+/* auto-resize slot textarea hint on slot count change */
+$('#numSlots').addEventListener('change', ()=>{
+  const n=parseInt($('#numSlots').value,10);
+  if(Number.isFinite(n) && n>=3 && n<=15){
+    const cur=$('#slotValues').value.split(',').map(s=>s.trim()).filter(Boolean);
+    if(cur.length!==n) $('#slotValues').placeholder=`Enter ${n} values…`;
+  }
+});
+
+/* ---------- init ---------- */
+function init(){
+  sound.init();
+  // init weight UI from config
+  $('#weightSlider').value = String(currentConfig.weight);
+  $('#weightValue').textContent = currentConfig.weight.toFixed(1)+'×';
+  syncPhysics();
+  board.resize();
+  window.addEventListener('resize', ()=>{ board.resize(); render(); });
+  renderSaved(); updateUI(); ensureLoop();
+  setTimeout(()=>{ if(game.currentTurn===0 && !game.isAnimating) setStatus('👆 Click the board — or press Space — to drop', 'Move across the top to aim; the puck lands in a slot.'); }, 400);
+}
+init();
+</script>
+</body>
+</html>
